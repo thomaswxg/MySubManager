@@ -1,0 +1,564 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MySub Manager - 网络代理订阅管理器</title>
+  <style>
+    :root { --bg:#f4f6f9; --card:#ffffff; --primary:#1677ff; --text:#1f2937; --muted:#6b7280; --border:#e5e7eb; --ok:#16a34a; --err:#dc2626; --warn:#d97706; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"PingFang SC","Microsoft YaHei",sans-serif; background:var(--bg); color:var(--text); }
+    .hidden { display:none !important; }
+    .auth-wrap { min-height:100vh; display:flex; align-items:center; justify-content:center; padding:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:10px; padding:20px; box-shadow:0 1px 3px rgba(0,0,0,.05); }
+    .auth-card { width:100%; max-width:400px; }
+    h1,h2,h3 { margin:0 0 12px; }
+    .layout { display:flex; min-height:100vh; }
+    .sidebar { width:220px; background:#001529; color:#fff; padding:16px 0; flex-shrink:0; }
+    .brand { padding:0 20px 16px; font-weight:700; font-size:18px; border-bottom:1px solid rgba(255,255,255,.1); }
+    .nav-item { padding:12px 20px; cursor:pointer; color:rgba(255,255,255,.78); display:block; }
+    .nav-item:hover, .nav-item.active { background:#1677ff; color:#fff; }
+    .main { flex:1; display:flex; flex-direction:column; min-width:0; }
+    .topbar { background:#fff; border-bottom:1px solid var(--border); padding:12px 20px; display:flex; justify-content:space-between; align-items:center; }
+    .content { padding:20px; display:flex; flex-direction:column; gap:16px; }
+    .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:14px; }
+    .stat-num { font-size:28px; font-weight:700; margin-top:4px; }
+    label { display:block; font-size:13px; margin:8px 0 4px; color:var(--muted); }
+    input, select, textarea { width:100%; padding:8px 10px; border:1px solid var(--border); border-radius:6px; font-size:14px; }
+    button { padding:8px 14px; border:none; border-radius:6px; cursor:pointer; font-size:13px; background:var(--primary); color:#fff; }
+    button.secondary { background:#e5e7eb; color:#111827; }
+    button.danger { background:var(--err); color:#fff; }
+    button.sm { padding:4px 9px; font-size:12px; }
+    button:disabled { opacity:.5; cursor:not-allowed; }
+    .row { display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    table { width:100%; border-collapse:collapse; font-size:13px; }
+    th, td { text-align:left; padding:10px 8px; border-bottom:1px solid var(--border); }
+    th { color:var(--muted); font-weight:600; background:#fafafa; }
+    .tag { display:inline-block; padding:2px 8px; border-radius:999px; font-size:12px; background:#f3f4f6; }
+    .tag.ok { background:#dcfce7; color:#166534; }
+    .tag.err { background:#fee2e2; color:#991b1b; }
+    .tag.warn { background:#fef3c7; color:#92400e; }
+    .msg { padding:10px 12px; border-radius:6px; margin-bottom:12px; font-size:13px; }
+    .msg.err { background:#fee2e2; color:#991b1b; }
+    .msg.ok { background:#dcfce7; color:#166534; }
+    @media (max-width:768px){ .layout{flex-direction:column;} .sidebar{width:100%;display:flex;overflow-x:auto;padding:8px;} .brand{display:none;} }
+  </style>
+</head>
+<body>
+  <div id="authView" class="auth-wrap">
+    <div class="card auth-card">
+      <h2>MySub Manager</h2>
+      <p style="color:var(--muted);font-size:13px;margin-top:0">网络代理订阅统一管理平台</p>
+      <div id="authMsg" class="msg hidden"></div>
+      <div class="row" style="margin-bottom:10px">
+        <button id="tabLoginBtn" onclick="switchAuthTab('login')">登录</button>
+        <button id="tabRegBtn" class="secondary" onclick="switchAuthTab('register')">注册</button>
+      </div>
+      <form id="loginForm" onsubmit="doLogin(event)">
+        <label>用户名</label>
+        <input id="loginUser" required placeholder="默认管理员：admin" />
+        <label>密码</label>
+        <input id="loginPass" type="password" required placeholder="请输入密码" />
+        <button type="submit" style="width:100%;margin-top:14px">登录系统</button>
+      </form>
+      <form id="regForm" class="hidden" onsubmit="doRegister(event)">
+        <label>用户名</label>
+        <input id="regUser" required minlength="3" />
+        <label>邮箱（可选）</label>
+        <input id="regEmail" type="email" />
+        <label>密码</label>
+        <input id="regPass" type="password" required minlength="6" />
+        <button type="submit" style="width:100%;margin-top:14px">注册账号</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="appView" class="layout hidden">
+    <aside class="sidebar">
+      <div class="brand">MySub Manager</div>
+      <a class="nav-item active" onclick="showPage('dashboard', this)">首页概览</a>
+      <a class="nav-item" onclick="showPage('subscriptions', this)">订阅管理</a>
+      <a class="nav-item" onclick="showPage('nodes', this)">节点与分组</a>
+      <a class="nav-item" onclick="showPage('converter', this)">配置转换</a>
+      <a class="nav-item" onclick="showPage('system', this)">系统设置</a>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <strong id="pageTitle">首页概览</strong>
+        <div class="row">
+          <span id="userBadge" class="tag"></span>
+          <a href="/docs" target="_blank" style="font-size:13px;color:var(--primary)">API 文档</a>
+          <button class="secondary sm" onclick="doLogout()">退出</button>
+        </div>
+      </header>
+      <main class="content">
+        <div id="globalMsg" class="msg hidden"></div>
+
+        <section id="page-dashboard">
+          <div class="grid" id="statsGrid"></div>
+          <div class="card" style="margin-top:16px">
+            <h3>最近更新记录</h3>
+            <table><thead><tr><th>订阅</th><th>触发</th><th>格式</th><th>状态</th><th>节点数</th><th>时间</th></tr></thead><tbody id="recentTasksBody"></tbody></table>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h3>流量与到期信息</h3>
+            <table><thead><tr><th>订阅</th><th>用量 / 到期情况</th></tr></thead><tbody id="usageBody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="page-subscriptions" class="hidden">
+          <div class="card">
+            <h3>添加订阅</h3>
+            <form class="row" onsubmit="addSubscription(event)">
+              <input id="subName" placeholder="订阅名称" required style="flex:1;min-width:140px" />
+              <input id="subUrl" placeholder="https://example.com/sub?token=..." required style="flex:2;min-width:220px" />
+              <input id="subInterval" type="number" value="1440" min="0" style="width:110px" title="更新间隔(分钟)" />
+              <button type="submit">添加</button>
+            </form>
+          </div>
+          <div class="card" style="margin-top:16px;overflow-x:auto">
+            <div class="row" style="justify-content:space-between;margin-bottom:8px">
+              <h3 style="margin:0">订阅列表</h3>
+              <button class="secondary sm" onclick="loadSubscriptions()">刷新</button>
+            </div>
+            <table><thead><tr><th>名称</th><th>脱敏地址</th><th>节点数</th><th>状态</th><th>流量/到期</th><th>最后更新</th><th>操作</th></tr></thead><tbody id="subsBody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="page-nodes" class="hidden">
+          <div class="card">
+            <div class="row" style="justify-content:space-between">
+              <h3 style="margin:0">自定义分组</h3>
+              <form class="row" onsubmit="createGroup(event)">
+                <input id="groupNameInput" placeholder="新分组名称" required style="width:160px" />
+                <button type="submit" class="sm">新建分组</button>
+              </form>
+            </div>
+            <div id="groupsBar" class="row" style="margin-top:10px"></div>
+          </div>
+          <div class="card" style="margin-top:16px;overflow-x:auto">
+            <div class="row" style="margin-bottom:12px">
+              <input id="nodeSearch" placeholder="搜索名称/地址/地区" style="width:200px" />
+              <select id="nodeProtocol" style="width:130px">
+                <option value="">全部协议</option><option value="vmess">VMess</option><option value="vless">VLESS</option>
+                <option value="trojan">Trojan</option><option value="ss">SS</option><option value="socks5">SOCKS5</option>
+              </select>
+              <select id="nodeSort" style="width:130px">
+                <option value="id">默认排序</option><option value="latency">延迟升序</option><option value="name">名称排序</option>
+              </select>
+              <button class="sm" onclick="loadNodes()">筛选</button>
+              <button class="sm secondary" onclick="batchTestSelected()">批量测速选中</button>
+            </div>
+            <table><thead><tr><th><input type="checkbox" onchange="toggleAllNodes(this)" /></th><th>名称</th><th>协议</th><th>地区</th><th>地址:端口</th><th>延迟</th><th>启用</th><th>操作</th></tr></thead><tbody id="nodesBody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="page-converter" class="hidden">
+          <div class="card">
+            <h3>配置转换与导出</h3>
+            <div class="row" style="margin-bottom:12px">
+              <select id="convFormat" style="width:180px">
+                <option value="clash">Clash / Mihomo YAML</option>
+                <option value="singbox">sing-box JSON</option>
+                <option value="uri">V2Ray Base64 (URI)</option>
+              </select>
+              <select id="convSub" style="width:180px"><option value="">全部订阅</option></select>
+              <select id="convGroup" style="width:180px"><option value="">全部分组</option></select>
+              <input id="convGroupName" value="Proxy" style="width:130px" placeholder="策略组名" />
+              <button onclick="runConvert()">生成预览</button>
+              <button class="secondary" onclick="exportConfig()">下载文件</button>
+            </div>
+            <div id="convWarn" class="msg warn hidden"></div>
+            <textarea id="convOutput" rows="14" readonly style="font-family:monospace;font-size:12px" placeholder="点击“生成预览”查看 Clash YAML / sing-box JSON / V2Ray Base64"></textarea>
+          </div>
+          <div class="card" style="margin-top:16px">
+            <h3>客户端订阅分发链接（参考 Captain /sub/&lt;token&gt; 模式）</h3>
+            <form class="row" onsubmit="createSubToken(event)" style="margin-bottom:12px">
+              <input id="tokName" placeholder="链接名称（如：手机 Clash / NekoBox）" required style="flex:1;min-width:180px" />
+              <select id="tokDefaultClient" style="width:160px">
+                <option value="auto">按 User-Agent 自动识别</option>
+                <option value="clash">默认 Clash</option>
+                <option value="singbox">默认 sing-box</option>
+                <option value="uri">默认 V2Ray URI</option>
+              </select>
+              <button type="submit">生成订阅链接</button>
+            </form>
+            <table><thead><tr><th>名称</th><th>订阅地址（支持 ?client=clash|singbox|uri）</th><th>默认格式</th><th>操作</th></tr></thead><tbody id="subTokensBody"></tbody></table>
+          </div>
+        </section>
+
+        <section id="page-system" class="hidden">
+          <div class="card">
+            <h3>修改密码</h3>
+            <form class="row" onsubmit="changePassword(event)">
+              <input id="oldPwd" type="password" placeholder="当前密码" required style="width:180px" />
+              <input id="newPwd" type="password" placeholder="新密码（至少6位）" required minlength="6" style="width:200px" />
+              <button type="submit">保存密码</button>
+            </form>
+          </div>
+          <div id="adminPanel" class="card hidden" style="margin-top:16px">
+            <h3>管理员工具</h3>
+            <div class="row">
+              <button onclick="triggerScheduler()">立即执行到期订阅更新</button>
+              <button class="secondary" onclick="downloadBackup()">导出系统备份 JSON</button>
+            </div>
+          </div>
+          <div class="card" style="margin-top:16px;overflow-x:auto">
+            <h3>操作审计日志</h3>
+            <table><thead><tr><th>用户</th><th>动作</th><th>资源</th><th>状态</th><th>详情（已脱敏）</th><th>时间</th></tr></thead><tbody id="logsBody"></tbody></table>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+<script>
+const API = "/api/v1";
+let currentUser = null;
+let selectedGroupId = null;
+
+function token() { return localStorage.getItem("mysub_token"); }
+function setToken(t) { t ? localStorage.setItem("mysub_token", t) : localStorage.removeItem("mysub_token"); }
+
+function showNotice(text, isErr = false, targetId = "globalMsg") {
+  const el = document.getElementById(targetId);
+  el.textContent = text;
+  el.className = "msg " + (isErr ? "err" : "ok");
+  setTimeout(() => { el.className = "msg hidden"; }, 4500);
+}
+
+async function api(path, opts = {}) {
+  const headers = { ...(opts.headers || {}) };
+  if (token()) headers["Authorization"] = "Bearer " + token();
+  if (opts.body && !headers["Content-Type"]) headers["Content-Type"] = "application/json";
+  const resp = await fetch(API + path, { ...opts, headers });
+  const text = await resp.text();
+  let data = null;
+  try { data = text ? JSON.parse(text) : null; } catch { data = text; }
+  if (!resp.ok) {
+    if (resp.status === 401) { setToken(null); }
+    throw new Error((data && (data.detail || data.error?.message)) || ("HTTP " + resp.status));
+  }
+  return data;
+}
+
+function switchAuthTab(tab) {
+  document.getElementById("loginForm").classList.toggle("hidden", tab !== "login");
+  document.getElementById("regForm").classList.toggle("hidden", tab !== "register");
+  document.getElementById("tabLoginBtn").className = tab === "login" ? "" : "secondary";
+  document.getElementById("tabRegBtn").className = tab === "register" ? "" : "secondary";
+}
+
+async function doLogin(e) {
+  e.preventDefault();
+  try {
+    const res = await api("/auth/login", {
+      method: "POST",
+      body: JSON.stringify({ username: loginUser.value, password: loginPass.value })
+    });
+    setToken(res.access_token);
+    currentUser = res.user;
+    enterApp();
+  } catch (err) { showNotice(err.message, true, "authMsg"); }
+}
+
+async function doRegister(e) {
+  e.preventDefault();
+  try {
+    await api("/auth/register", {
+      method: "POST",
+      body: JSON.stringify({ username: regUser.value, email: regEmail.value || null, password: regPass.value })
+    });
+    showNotice("注册成功，请登录", false, "authMsg");
+    switchAuthTab("login");
+  } catch (err) { showNotice(err.message, true, "authMsg"); }
+}
+
+async function doLogout() {
+  try { await api("/auth/logout", { method: "POST" }); } catch {}
+  setToken(null);
+  currentUser = null;
+  document.getElementById("appView").classList.add("hidden");
+  document.getElementById("authView").classList.remove("hidden");
+}
+
+function showPage(name, el) {
+  document.querySelectorAll("main > section").forEach(s => s.classList.add("hidden"));
+  document.getElementById("page-" + name).classList.remove("hidden");
+  document.querySelectorAll(".nav-item").forEach(n => n.classList.remove("active"));
+  if (el) el.classList.add("active");
+  const titles = { dashboard:"首页概览", subscriptions:"订阅管理", nodes:"节点与分组", converter:"配置转换", system:"系统设置" };
+  document.getElementById("pageTitle").textContent = titles[name] || name;
+  if (name === "dashboard") loadDashboard();
+  if (name === "subscriptions") loadSubscriptions();
+  if (name === "nodes") { loadGroups(); loadNodes(); }
+  if (name === "converter") loadConverterOptions();
+  if (name === "system") loadSystem();
+}
+
+function enterApp() {
+  document.getElementById("authView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("userBadge").textContent = `${currentUser.username} (${currentUser.role})`;
+  document.getElementById("adminPanel").classList.toggle("hidden", currentUser.role !== "admin");
+  loadDashboard();
+}
+
+async function loadDashboard() {
+  try {
+    const s = await api("/dashboard/stats");
+    document.getElementById("statsGrid").innerHTML = `
+      <div class="card"><div>订阅总数</div><div class="stat-num">${s.subscriptions_total}</div></div>
+      <div class="card"><div>节点总数</div><div class="stat-num">${s.nodes_total}</div></div>
+      <div class="card"><div>可用节点</div><div class="stat-num" style="color:var(--ok)">${s.nodes_available}</div></div>
+      <div class="card"><div>不可用/超时</div><div class="stat-num" style="color:var(--err)">${s.nodes_unavailable}</div></div>
+    `;
+    document.getElementById("recentTasksBody").innerHTML = s.recent_tasks.map(t => `
+      <tr><td>${t.subscription_name || t.subscription_id}</td><td>${t.trigger_type}</td><td>${t.detected_format || "-"}</td>
+      <td><span class="tag ${t.status === 'success' ? 'ok' : 'err'}">${t.status}</span></td>
+      <td>${t.nodes_total}</td><td>${new Date(t.started_at).toLocaleString()}</td></tr>
+    `).join("") || "<tr><td colspan='6'>暂无更新记录</td></tr>";
+    document.getElementById("usageBody").innerHTML = s.usage_summaries.map(u => `
+      <tr><td>${u.subscription_name}</td><td>${u.display_text}</td></tr>
+    `).join("") || "<tr><td colspan='2'>暂无数据</td></tr>";
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function loadSubscriptions() {
+  try {
+    const list = await api("/subscriptions");
+    document.getElementById("subsBody").innerHTML = list.map(s => `
+      <tr>
+        <td>${s.name}</td><td>${s.url_masked}</td><td>${s.node_count}</td>
+        <td><span class="tag ${s.status === 'success' ? 'ok' : s.status === 'failed' ? 'err' : 'warn'}">${s.status}</span></td>
+        <td>${s.usage?.display_text || "暂无数据"}</td>
+        <td>${s.last_updated_at ? new Date(s.last_updated_at).toLocaleString() : "未更新"}</td>
+        <td class="row">
+          <button class="sm" onclick="refreshSub(${s.id})">更新</button>
+          <button class="sm danger" onclick="deleteSub(${s.id})">删除</button>
+        </td>
+      </tr>
+    `).join("") || "<tr><td colspan='7'>暂无订阅</td></tr>";
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function addSubscription(e) {
+  e.preventDefault();
+  try {
+    await api("/subscriptions", {
+      method: "POST",
+      body: JSON.stringify({ name: subName.value, url: subUrl.value, update_interval: Number(subInterval.value || 1440) })
+    });
+    subName.value = ""; subUrl.value = "";
+    showNotice("订阅已添加");
+    loadSubscriptions();
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function refreshSub(id) {
+  try {
+    const res = await api(`/subscriptions/${id}/refresh`, { method: "POST" });
+    showNotice(res.task.status === "success" ? `更新成功：${res.task.nodes_total} 个节点` : `更新失败：${res.task.error_message}`, res.task.status !== "success");
+    loadSubscriptions();
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function deleteSub(id) {
+  if (!confirm("确定删除该订阅？")) return;
+  try { await api(`/subscriptions/${id}`, { method: "DELETE" }); loadSubscriptions(); } catch (err) { showNotice(err.message, true); }
+}
+
+async function loadGroups() {
+  const groups = await api("/groups");
+  const bar = document.getElementById("groupsBar");
+  bar.innerHTML = `<button class="sm ${selectedGroupId === null ? '' : 'secondary'}" onclick="selectGroup(null)">全部</button>` +
+    groups.map(g => `<button class="sm ${selectedGroupId === g.id ? '' : 'secondary'}" onclick="selectGroup(${g.id})">${g.name} (${g.node_count})</button>`).join("");
+}
+
+function selectGroup(gid) { selectedGroupId = gid; loadGroups(); loadNodes(); }
+
+async function createGroup(e) {
+  e.preventDefault();
+  try {
+    await api("/groups", { method: "POST", body: JSON.stringify({ name: groupNameInput.value }) });
+    groupNameInput.value = "";
+    loadGroups();
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function loadNodes() {
+  try {
+    const qs = new URLSearchParams({ sort_by: nodeSort.value, page_size: "100" });
+    if (nodeSearch.value.trim()) qs.set("search", nodeSearch.value.trim());
+    if (nodeProtocol.value) qs.set("protocol", nodeProtocol.value);
+    if (selectedGroupId) qs.set("group_id", String(selectedGroupId));
+    const res = await api("/nodes?" + qs.toString());
+    document.getElementById("nodesBody").innerHTML = res.items.map(n => `
+      <tr>
+        <td><input type="checkbox" class="node-chk" value="${n.id}" /></td>
+        <td>${n.name}</td><td><span class="tag">${n.protocol.toUpperCase()}</span></td><td>${n.region}</td>
+        <td>${n.server}:${n.port}</td>
+        <td>${n.status === 'available' && n.latency != null ? `<span class="tag ok">${n.latency} ms</span>` : `<span class="tag">${n.status}</span>`}</td>
+        <td><input type="checkbox" ${n.enabled ? "checked" : ""} onchange="toggleNode(${n.id}, this.checked)" /></td>
+        <td><button class="sm" onclick="testNode(${n.id})">测速</button></td>
+      </tr>
+    `).join("") || "<tr><td colspan='8'>暂无节点</td></tr>";
+  } catch (err) { showNotice(err.message, true); }
+}
+
+function toggleAllNodes(master) { document.querySelectorAll(".node-chk").forEach(c => c.checked = master.checked); }
+
+async function toggleNode(id, enabled) {
+  try { await api(`/nodes/${id}`, { method: "PUT", body: JSON.stringify({ enabled }) }); } catch (err) { showNotice(err.message, true); }
+}
+
+async function testNode(id) {
+  try {
+    const r = await api(`/nodes/${id}/test`, { method: "POST", body: JSON.stringify({ mode: "auto" }) });
+    showNotice(`测速结果：${r.status}${r.latency != null ? " (" + r.latency + " ms)" : ""}`, r.status !== "available");
+    loadNodes();
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function batchTestSelected() {
+  const ids = Array.from(document.querySelectorAll(".node-chk:checked")).map(c => Number(c.value));
+  if (!ids.length) return showNotice("请先勾选节点", true);
+  try {
+    await api("/nodes/test-batch", { method: "POST", body: JSON.stringify({ node_ids: ids, mode: "auto" }) });
+    showNotice(`已完成 ${ids.length} 个节点测速`);
+    loadNodes();
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function loadConverterOptions() {
+  const [subs, groups, tokens] = await Promise.all([api("/subscriptions"), api("/groups"), api("/sub-tokens")]);
+  convSub.innerHTML = `<option value="">全部订阅</option>` + subs.map(s => `<option value="${s.id}">${s.name}</option>`).join("");
+  convGroup.innerHTML = `<option value="">全部分组</option>` + groups.map(g => `<option value="${g.id}">${g.name}</option>`).join("");
+  renderSubTokens(tokens);
+}
+
+function renderSubTokens(tokens) {
+  const origin = window.location.origin;
+  document.getElementById("subTokensBody").innerHTML = tokens.map(t => {
+    const fullUrl = origin + t.sub_path;
+    return `<tr>
+      <td>${t.name}</td>
+      <td><code style="font-size:12px">${fullUrl}</code></td>
+      <td><span class="tag">${t.default_client}</span></td>
+      <td class="row">
+        <button class="sm" onclick="navigator.clipboard.writeText('${fullUrl}');showNotice('已复制自动识别订阅链接')">复制</button>
+        <button class="sm secondary" onclick="navigator.clipboard.writeText('${fullUrl}?client=singbox');showNotice('已复制 sing-box 链接')">sing-box</button>
+        <button class="sm danger" onclick="revokeSubToken(${t.id})">吊销</button>
+      </td>
+    </tr>`;
+  }).join("") || "<tr><td colspan='4'>暂无分发链接</td></tr>";
+}
+
+async function createSubToken(e) {
+  e.preventDefault();
+  try {
+    await api("/sub-tokens", {
+      method: "POST",
+      body: JSON.stringify({
+        name: tokName.value,
+        subscription_id: convSub.value ? Number(convSub.value) : null,
+        group_id: convGroup.value ? Number(convGroup.value) : null,
+        default_client: tokDefaultClient.value
+      })
+    });
+    tokName.value = "";
+    showNotice("订阅分发链接已生成");
+    renderSubTokens(await api("/sub-tokens"));
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function revokeSubToken(id) {
+  try { await api(`/sub-tokens/${id}`, { method: "DELETE" }); renderSubTokens(await api("/sub-tokens")); }
+  catch (err) { showNotice(err.message, true); }
+}
+
+function convPayload() {
+  return {
+    target_format: convFormat.value,
+    subscription_id: convSub.value ? Number(convSub.value) : null,
+    group_id: convGroup.value ? Number(convGroup.value) : null,
+    group_name: convGroupName.value || "Proxy"
+  };
+}
+
+async function runConvert() {
+  try {
+    const res = await api("/config/convert", { method: "POST", body: JSON.stringify(convPayload()) });
+    convOutput.value = res.content;
+    const warnBox = document.getElementById("convWarn");
+    if (res.warnings.length) { warnBox.textContent = res.warnings.join("；"); warnBox.classList.remove("hidden"); }
+    else { warnBox.classList.add("hidden"); }
+    showNotice(`生成成功（${res.node_count} 个节点）`);
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function exportConfig() {
+  try {
+    const resp = await fetch(API + "/config/export", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token() },
+      body: JSON.stringify(convPayload())
+    });
+    if (!resp.ok) throw new Error(await resp.text());
+    const blob = await resp.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = convFormat.value === "clash" ? "mysub-clash.yaml" : convFormat.value === "singbox" ? "mysub-singbox.json" : "mysub-uri.txt";
+    a.click();
+    URL.revokeObjectURL(url);
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function loadSystem() {
+  try {
+    const logs = await api("/logs?limit=50");
+    document.getElementById("logsBody").innerHTML = logs.map(l => `
+      <tr><td>${l.username || "-"}</td><td>${l.action}</td><td>${l.resource_type}</td>
+      <td><span class="tag ${l.status === 'success' ? 'ok' : 'err'}">${l.status}</span></td>
+      <td>${l.detail || ""}</td><td>${new Date(l.created_at).toLocaleString()}</td></tr>
+    `).join("") || "<tr><td colspan='6'>暂无日志</td></tr>";
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function changePassword(e) {
+  e.preventDefault();
+  try {
+    await api("/users/me/password", { method: "PUT", body: JSON.stringify({ current_password: oldPwd.value, new_password: newPwd.value }) });
+    oldPwd.value = ""; newPwd.value = "";
+    showNotice("密码已更新");
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function triggerScheduler() {
+  try {
+    const res = await api("/system/scheduler/run", { method: "POST" });
+    showNotice(`已更新 ${res.updated_subscriptions} 个到期订阅`);
+  } catch (err) { showNotice(err.message, true); }
+}
+
+async function downloadBackup() {
+  const resp = await fetch(API + "/system/backup", { headers: { "Authorization": "Bearer " + token() } });
+  if (!resp.ok) return showNotice("导出失败", true);
+  const blob = await resp.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "mysub-backup.json"; a.click();
+  URL.revokeObjectURL(url);
+}
+
+(async function init() {
+  if (!token()) return;
+  try {
+    currentUser = await api("/users/me");
+    enterApp();
+  } catch { setToken(null); }
+})();
+</script>
+</body>
+</html>
