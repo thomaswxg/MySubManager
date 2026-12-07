@@ -29,8 +29,10 @@ if python3 -m venv "${BACKEND_DIR}/.venv" 2>/dev/null; then
   "${PY_BIN}" -m pip install --upgrade pip >/dev/null
   "${PY_BIN}" -m pip install -r "${BACKEND_DIR}/requirements.txt"
 else
-  echo "python3-venv unavailable, falling back to pip3 --user..."
-  python3 -m pip install --user -r "${BACKEND_DIR}/requirements.txt"
+  echo "python3-venv unavailable, falling back to pip --user..."
+  rm -rf "${BACKEND_DIR}/.venv"
+  python3 -m pip install --user -r "${BACKEND_DIR}/requirements.txt" || \
+    python3 -m pip install --user --break-system-packages -r "${BACKEND_DIR}/requirements.txt"
 fi
 
 mkdir -p "${BACKEND_DIR}/data"
