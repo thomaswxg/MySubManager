@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
-from typing import List, Set
+from typing import List, Optional, Set
 from urllib.parse import quote, urlencode
 
 from app.converters.base import BaseConverter, ConvertResult, unique_node_name
@@ -15,6 +15,10 @@ class UriConverter(BaseConverter):
     target_format = "uri"
     filename = "mysub-uri.txt"
     content_type = "text/plain; charset=utf-8"
+
+    def node_to_uri(self, node: UnifiedNode, name: Optional[str] = None) -> str:
+        """Render a single share link without wrapping it in Base64."""
+        return self._node_to_uri(node, name or node.name)
 
     def convert(self, nodes: List[UnifiedNode], group_name: str = "Proxy") -> ConvertResult:
         if not nodes:

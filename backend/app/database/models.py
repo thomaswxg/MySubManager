@@ -40,6 +40,8 @@ class User(Base):
     subscriptions = relationship("Subscription", back_populates="owner", cascade="all, delete-orphan")
     node_groups = relationship("NodeGroup", back_populates="owner", cascade="all, delete-orphan")
     sub_tokens = relationship("SubToken", back_populates="owner", cascade="all, delete-orphan")
+    xray_inbounds = relationship("XrayInbound", back_populates="owner", cascade="all, delete-orphan")
+    xray_clients = relationship("XrayClient", back_populates="owner", cascade="all, delete-orphan")
     operation_logs = relationship("OperationLog", back_populates="user")
 
 
@@ -239,3 +241,76 @@ class SubToken(Base):
     created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
 
     owner = relationship("User", back_populates="sub_tokens")
+
+
+class XrayInbound(Base):
+    """A managed Xray/3X-UI-style inbound definition.
+
+    The panel owns the desired state and client inventory. Applying it to a
+    remote Xray process is intentionally handled by a separate deployment or
+    agent integration.
+    """
+
+    __tablename__ = "xray_inbounds"
+    __table_args__ = (
+        UniqueConstraint("user_id", "name", name="uq_xray_inbound_user_name"),
+        UniqueConstraint("user_id", "server", "port", "protocol", name="uq_xray_inbound_endpoint"),
+        Index("ix_xray_inbounds_user_enabled", "user_id", "enabled"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(128), nullable=False)
+    protocol = Column(String(20), nullable=False, index=True)  # vless|vmess|trojan|ss|socks5
+    server = Column(String(255), nullable=False, index=True)
+    port = Column(Integer, nullable=False)
+    network = Column(String(20), nullable=False, default="tcp")  # tcp|ws|grpc
+    security = Column(String(20), nullable=False, default="none")  # none|tls|reality
+    server_name = Column(String(255), nullable=True)
+    path = Column(String(512), nullable=True)
+    grpc_service_name = Column(String(255), nullable=True)
+    reality_public_key = Column(String(255), nullable=True)
+    reality_short_id = Column(String(64), nullable=True)
+    flow = Column(String(64), nullable=True)
+    fingerprint = Column(String(64), nullable=True)
+    enabled = Column(Boolean, nullable=False, default=True, index=True)
+    remark = Column(String(512), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    owner = relationship("User", back_populates="xray_inbounds")
+    clients = relationship("XrayClient", back_populates="inbound", cascade="all, delete-orphan")
+
+
+class XrayClient(Base):
+    """A per-user proxy identity attached to a managed Xray inbound."""
+
+    __tablename__ = "xray_clients"
+    __table_args__ = (
+        UniqueConstraint("inbound_id", "name", name="uq_xray_client_inbound_name"),
+        Index("ix_xray_clients_user_enabled", "user_id", "enabled"),
+        Index("ix_xray_clients_inbound_enabled", "inbound_id", "enabled"),
+    )
+
+    id = Column(Integer, primary_key=True, index=True)
+    inbound_id = Column(Integer, ForeignKey("xray_inbounds.id", ondelete="CASCADE"), nullable=False, index=True)
+    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"), nullable=False, index=True)
+    name = Column(String(128), nullable=False, index=True)
+    enabled = Column(Boolean, nullable=False, default=True, index=True)
+    credentials_encrypted = Column(Text, nullable=False)
+    traffic_limit_bytes = Column(BigInteger, nullable=True)
+    upload_bytes = Column(BigInteger, nullable=False, default=0)
+    download_bytes = Column(BigInteger, nullable=False, default=0)
+    expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    ip_limit = Column(Integer, nullable=False, default=0)  # 0 means unlimited
+    last_seen_at = Column(DateTime(timezone=True), nullable=True, index=True)
+    last_ip = Column(String(64), nullable=True)
+    token_hash = Column(String(64), unique=True, nullable=False, index=True)
+    token_prefix = Column(String(16), nullable=False)
+    token_encrypted = Column(Text, nullable=False)
+    last_subscription_at = Column(DateTime(timezone=True), nullable=True)
+    created_at = Column(DateTime(timezone=True), nullable=False, default=utc_now)
+    updated_at = Column(DateTime(timezone=True), nullable=False, default=utc_now, onupdate=utc_now)
+
+    inbound = relationship("XrayInbound", back_populates="clients")
+    owner = relationship("User", back_populates="xray_clients")

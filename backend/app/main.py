@@ -10,7 +10,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
-from app.api import auth, config, groups, nodes, sub_delivery, subscriptions, system, users
+from app.api import auth, config, groups, nodes, sub_delivery, subscriptions, system, users, xray
 from app.core.config import get_settings
 from app.core.logging_utils import redact_sensitive
 from app.core.scheduler import scheduler_manager
@@ -124,6 +124,8 @@ def create_app() -> FastAPI:
     app.include_router(config.router, prefix=api_prefix)
     app.include_router(sub_delivery.api_router, prefix=api_prefix)
     app.include_router(sub_delivery.public_router)
+    app.include_router(xray.router, prefix=api_prefix)
+    app.include_router(xray.public_router)
     app.include_router(system.router, prefix=api_prefix)
 
     # Serve built frontend assets or built-in fallback web UI

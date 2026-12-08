@@ -1,12 +1,20 @@
 from __future__ import annotations
 
-import json
 from datetime import datetime, timezone
 from typing import Any, Dict
 
 from sqlalchemy.orm import Session
 
-from app.database.models import Node, NodeGroup, NodeGroupItem, Subscription, SubscriptionUsage, User
+from app.database.models import (
+    Node,
+    NodeGroup,
+    NodeGroupItem,
+    Subscription,
+    SubscriptionUsage,
+    User,
+    XrayClient,
+    XrayInbound,
+)
 
 
 def export_backup_payload(db: Session) -> Dict[str, Any]:
@@ -17,6 +25,8 @@ def export_backup_payload(db: Session) -> Dict[str, Any]:
     groups = db.query(NodeGroup).order_by(NodeGroup.id.asc()).all()
     group_items = db.query(NodeGroupItem).order_by(NodeGroupItem.id.asc()).all()
     usages = db.query(SubscriptionUsage).order_by(SubscriptionUsage.id.asc()).all()
+    xray_inbounds = db.query(XrayInbound).order_by(XrayInbound.id.asc()).all()
+    xray_clients = db.query(XrayClient).order_by(XrayClient.id.asc()).all()
 
     return {
         "version": "1.0",
@@ -83,6 +93,47 @@ def export_backup_payload(db: Session) -> Dict[str, Any]:
             for gi in group_items
         ],
         "subscription_usage_count": len(usages),
+        "xray_inbounds": [
+            {
+                "id": inbound.id,
+                "user_id": inbound.user_id,
+                "name": inbound.name,
+                "protocol": inbound.protocol,
+                "server": inbound.server,
+                "port": inbound.port,
+                "network": inbound.network,
+                "security": inbound.security,
+                "server_name": inbound.server_name,
+                "path": inbound.path,
+                "grpc_service_name": inbound.grpc_service_name,
+                "reality_public_key": inbound.reality_public_key,
+                "reality_short_id": inbound.reality_short_id,
+                "flow": inbound.flow,
+                "fingerprint": inbound.fingerprint,
+                "enabled": inbound.enabled,
+                "remark": inbound.remark,
+            }
+            for inbound in xray_inbounds
+        ],
+        "xray_clients": [
+            {
+                "id": client.id,
+                "inbound_id": client.inbound_id,
+                "user_id": client.user_id,
+                "name": client.name,
+                "enabled": client.enabled,
+                "credentials_encrypted": client.credentials_encrypted,
+                "traffic_limit_bytes": client.traffic_limit_bytes,
+                "upload_bytes": client.upload_bytes,
+                "download_bytes": client.download_bytes,
+                "expires_at": client.expires_at.isoformat() if client.expires_at else None,
+                "ip_limit": client.ip_limit,
+                "token_hash": client.token_hash,
+                "token_prefix": client.token_prefix,
+                "token_encrypted": client.token_encrypted,
+            }
+            for client in xray_clients
+        ],
     }
 
 

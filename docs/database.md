@@ -11,3 +11,7 @@
 8. `subscription_usage`：服务商流量与到期信息历史（`upload_bytes`、`download_bytes`、`total_bytes`、`remaining_bytes`、`expire_at`）。
 9. `update_tasks`：订阅手动/定时/重试更新任务记录。
 10. `operation_logs`：脱敏后的用户操作与管理员审计日志。
+11. `xray_inbounds`：Xray/3X-UI 风格入站期望配置，包括协议、监听地址、传输层、TLS/REALITY 参数和启用状态。
+12. `xray_clients`：入站下的单客户端身份，包括 Fernet 加密凭据、流量配额与用量、到期时间、IP 限制、最近在线信息，以及可独立吊销的订阅 token。
+
+`xray_inbounds` 与 `xray_clients` 是新增表，应用启动时通过 `create_all` 自动创建，不需要修改已有业务表。

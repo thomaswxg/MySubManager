@@ -101,6 +101,61 @@ export interface OperationLog {
   created_at: string;
 }
 
+export interface XrayInbound {
+  id: number;
+  user_id: number;
+  name: string;
+  protocol: string;
+  server: string;
+  port: number;
+  network: string;
+  security: string;
+  server_name?: string | null;
+  path?: string | null;
+  grpc_service_name?: string | null;
+  reality_public_key?: string | null;
+  reality_short_id?: string | null;
+  flow?: string | null;
+  fingerprint?: string | null;
+  enabled: boolean;
+  remark?: string | null;
+  clients_total: number;
+  clients_active: number;
+  upload_bytes: number;
+  download_bytes: number;
+  traffic_used_bytes: number;
+  status: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface XrayClient {
+  id: number;
+  inbound_id: number;
+  inbound_name: string;
+  user_id: number;
+  name: string;
+  enabled: boolean;
+  traffic_limit_bytes?: number | null;
+  upload_bytes: number;
+  download_bytes: number;
+  traffic_used_bytes: number;
+  traffic_remaining_bytes?: number | null;
+  traffic_percent?: number | null;
+  expires_at?: string | null;
+  ip_limit: number;
+  status: string;
+  online: boolean;
+  last_seen_at?: string | null;
+  last_ip?: string | null;
+  last_subscription_at?: string | null;
+  token_prefix: string;
+  sub_path: string;
+  share_link: string;
+  created_at: string;
+  updated_at: string;
+}
+
 export interface DashboardStats {
   subscriptions_total: number;
   subscriptions_failed: number;
@@ -109,6 +164,11 @@ export interface DashboardStats {
   nodes_unavailable: number;
   nodes_untested: number;
   groups_total: number;
+  xray_inbounds_total: number;
+  xray_clients_total: number;
+  xray_clients_active: number;
+  xray_clients_online: number;
+  xray_traffic_used_bytes: number;
   recent_tasks: UpdateTask[];
   expiring_subscriptions: {
     subscription_id: number;

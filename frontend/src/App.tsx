@@ -16,6 +16,7 @@ import {
   DashboardOutlined,
   CloudDownloadOutlined,
   ClusterOutlined,
+  DeploymentUnitOutlined,
   SwapOutlined,
   SettingOutlined,
   LogoutOutlined,
@@ -27,6 +28,7 @@ import { SubscriptionsPage } from "./pages/SubscriptionsPage";
 import { NodesPage } from "./pages/NodesPage";
 import { ConverterPage } from "./pages/ConverterPage";
 import { SystemPage } from "./pages/SystemPage";
+import { XrayPage } from "./pages/XrayPage";
 
 const { Header, Sider, Content } = Layout;
 
@@ -177,6 +179,7 @@ export const App: React.FC = () => {
           items={[
             { key: "dashboard", icon: <DashboardOutlined />, label: "首页概览" },
             { key: "subscriptions", icon: <CloudDownloadOutlined />, label: "订阅管理" },
+            { key: "xray", icon: <DeploymentUnitOutlined />, label: "Xray 入站与客户端" },
             { key: "nodes", icon: <ClusterOutlined />, label: "节点与分组" },
             { key: "converter", icon: <SwapOutlined />, label: "配置转换" },
             { key: "system", icon: <SettingOutlined />, label: "系统设置" },
@@ -206,6 +209,7 @@ export const App: React.FC = () => {
         <Content style={{ margin: 16 }}>
           {activeKey === "dashboard" && <DashboardPage />}
           {activeKey === "subscriptions" && <SubscriptionsPage readonlyMode={readonlyMode} />}
+          {activeKey === "xray" && <XrayPage readonlyMode={readonlyMode} />}
           {activeKey === "nodes" && <NodesPage readonlyMode={readonlyMode} />}
           {activeKey === "converter" && <ConverterPage />}
           {activeKey === "system" && <SystemPage currentUser={user} />}

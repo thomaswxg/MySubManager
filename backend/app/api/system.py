@@ -10,12 +10,23 @@ from sqlalchemy.orm import Session
 from app.api.deps import get_client_ip, get_current_user, require_admin
 from app.core.scheduler import scheduler_manager
 from app.database.database import get_db
-from app.database.models import Node, NodeGroup, OperationLog, Subscription, SubscriptionUsage, UpdateTask, User
+from app.database.models import (
+    Node,
+    NodeGroup,
+    OperationLog,
+    Subscription,
+    SubscriptionUsage,
+    UpdateTask,
+    User,
+    XrayClient,
+    XrayInbound,
+)
 from app.schemas.common import MessageResponse
 from app.schemas.subscription import UpdateTaskOut
 from app.services.audit_service import record_log
 from app.services.backup_service import export_backup_payload, validate_backup_payload
 from app.services.subscription_service import build_usage_out
+from app.services.xray_service import ONLINE_WINDOW, as_utc, client_status
 
 router = APIRouter(tags=["System & Dashboard"])
 
@@ -28,11 +39,15 @@ def get_dashboard_stats(
     sub_q = db.query(Subscription)
     node_q = db.query(Node)
     group_q = db.query(NodeGroup)
+    xray_inbound_q = db.query(XrayInbound)
+    xray_client_q = db.query(XrayClient)
 
     if current_user.role != "admin":
         sub_q = sub_q.filter(Subscription.user_id == current_user.id)
         node_q = node_q.filter(Node.user_id == current_user.id)
         group_q = group_q.filter(NodeGroup.user_id == current_user.id)
+        xray_inbound_q = xray_inbound_q.filter(XrayInbound.user_id == current_user.id)
+        xray_client_q = xray_client_q.filter(XrayClient.user_id == current_user.id)
 
     subs = sub_q.all()
     sub_ids = [s.id for s in subs]
@@ -42,6 +57,23 @@ def get_dashboard_stats(
     available_nodes = node_q.filter(Node.status == "available").count()
     unavailable_nodes = node_q.filter(Node.status.in_(["unavailable", "timeout"])).count()
     untested_nodes = node_q.filter(Node.status == "untested").count()
+    now = datetime.now(timezone.utc)
+    xray_clients = xray_client_q.all()
+    xray_active_clients = sum(
+        1
+        for client in xray_clients
+        if client.inbound is not None and client_status(client, client.inbound, now) == "active"
+    )
+    xray_online_clients = sum(
+        1
+        for client in xray_clients
+        if as_utc(client.last_seen_at) is not None
+        and as_utc(client.last_seen_at) >= now - ONLINE_WINDOW
+    )
+    xray_traffic_used = sum(
+        int(client.upload_bytes or 0) + int(client.download_bytes or 0)
+        for client in xray_clients
+    )
 
     recent_tasks: List[Dict[str, Any]] = []
     if sub_ids:
@@ -70,7 +102,6 @@ def get_dashboard_stats(
                 ).model_dump()
             )
 
-    now = datetime.now(timezone.utc)
     soon_cutoff = now + timedelta(days=7)
     expiring_soon: List[Dict[str, Any]] = []
     usage_summaries: List[Dict[str, Any]] = []
@@ -112,6 +143,11 @@ def get_dashboard_stats(
         "nodes_unavailable": unavailable_nodes,
         "nodes_untested": untested_nodes,
         "groups_total": group_q.count(),
+        "xray_inbounds_total": xray_inbound_q.count(),
+        "xray_clients_total": len(xray_clients),
+        "xray_clients_active": xray_active_clients,
+        "xray_clients_online": xray_online_clients,
+        "xray_traffic_used_bytes": xray_traffic_used,
         "recent_tasks": recent_tasks,
         "expiring_subscriptions": expiring_soon,
         "usage_summaries": usage_summaries,

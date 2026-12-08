@@ -5,6 +5,17 @@ import { DashboardStats, UpdateTask } from "../types";
 
 const { Title } = Typography;
 
+function formatBytes(value: number): string {
+  let size = value || 0;
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let unit = 0;
+  while (size >= 1024 && unit < units.length - 1) {
+    size /= 1024;
+    unit += 1;
+  }
+  return `${size.toFixed(unit === 0 ? 0 : 2)} ${units[unit]}`;
+}
+
 export const DashboardPage: React.FC = () => {
   const [stats, setStats] = useState<DashboardStats | null>(null);
   const [loading, setLoading] = useState(false);
@@ -96,6 +107,37 @@ export const DashboardPage: React.FC = () => {
               title="不可用 / 超时"
               value={stats?.nodes_unavailable ?? 0}
               valueStyle={{ color: "#cf1322" }}
+            />
+          </Card>
+        </Col>
+      </Row>
+
+      <Row gutter={[16, 16]}>
+        <Col xs={12} md={6}>
+          <Card loading={loading}>
+            <Statistic title="Xray 入站" value={stats?.xray_inbounds_total ?? 0} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card loading={loading}>
+            <Statistic title="Xray 客户端" value={stats?.xray_clients_total ?? 0} />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card loading={loading}>
+            <Statistic
+              title="在线客户端"
+              value={stats?.xray_clients_online ?? 0}
+              suffix={`/ ${stats?.xray_clients_active ?? 0} 活跃`}
+              valueStyle={{ color: "#1677ff" }}
+            />
+          </Card>
+        </Col>
+        <Col xs={12} md={6}>
+          <Card loading={loading}>
+            <Statistic
+              title="客户端累计流量"
+              value={formatBytes(stats?.xray_traffic_used_bytes ?? 0)}
             />
           </Card>
         </Col>
